@@ -1,0 +1,26 @@
+# Optional: run Hermes gateway with persistent config/data volumes.
+# Prefer the official Hermes install + systemd on a VPS for day-to-day use.
+# This compose file is a convenience stub — adjust image/tag to match
+# https://github.com/NousResearch/hermes-agent releases.
+
+services:
+  hermes-gateway:
+    image: ghcr.io/nousresearch/hermes-agent:latest
+    container_name: hermes-gateway
+    restart: unless-stopped
+    env_file:
+      - ${LEADGEN_ENV_FILE:-./config/.env}
+    environment:
+      LEADGEN_HOME: /data/leadgen
+      LEADGEN_ICP_PATH: /data/leadgen/icp.yaml
+      LEADGEN_DB_PATH: /data/leadgen/prospects.db
+    volumes:
+      - hermes_home:/root/.hermes
+      - leadgen_data:/data/leadgen
+      - ./skills/lead-gen:/root/.hermes/skills/lead-gen:ro
+    command: ["hermes", "gateway", "start"]
+    # Telegram/outbound only needs egress; no host ports required by default.
+
+volumes:
+  hermes_home:
+  leadgen_data:
