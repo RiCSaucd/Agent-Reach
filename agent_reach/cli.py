@@ -340,8 +340,19 @@ def _cmd_install(args):
         print("Dry run complete. No changes were made.")
 
 
+def _skill_platform_name(skill_dir: str) -> str:
+    """Human-readable agent name for a skill install parent directory."""
+    if ".agents" in skill_dir:
+        return "Agent"
+    if "openclaw" in skill_dir:
+        return "OpenClaw"
+    if ".cursor" in skill_dir:
+        return "Cursor"
+    return "Claude Code"
+
+
 def _install_skill():
-    """Install Agent Reach as an agent skill (OpenClaw / Claude Code / .agents)."""
+    """Install Agent Reach as an agent skill (OpenClaw / Claude Code / Cursor / .agents)."""
     import os
     import shutil
     import importlib.resources
@@ -368,8 +379,42 @@ def _install_skill():
         except FileNotFoundError:
             return skill_pkg.joinpath("SKILL.md").read_text(encoding="utf-8")
 
+    def _entry_name(entry) -> str:
+        if hasattr(entry, "name"):
+            return entry.name
+        return os.path.basename(str(entry))
+
+    def _entry_is_dir(entry) -> bool:
+        if hasattr(entry, "is_dir"):
+            return bool(entry.is_dir())
+        return os.path.isdir(entry)
+
+    def _copy_skill_subdir(src, dest: str) -> None:
+        """Recursively copy a skill subdirectory if it exists."""
+        try:
+            exists = src.is_dir() if hasattr(src, "is_dir") else os.path.isdir(src)
+        except (FileNotFoundError, OSError, TypeError):
+            return
+        if not exists:
+            return
+
+        os.makedirs(dest, exist_ok=True)
+        for entry in src.iterdir():
+            name = _entry_name(entry)
+            if name in (".", ".."):
+                continue
+            dest_path = os.path.join(dest, name)
+            if _entry_is_dir(entry):
+                _copy_skill_subdir(entry, dest_path)
+                continue
+            data = entry.read_bytes() if hasattr(entry, "read_bytes") else open(entry, "rb").read()
+            with open(dest_path, "wb") as f:
+                f.write(data)
+            if name.endswith(".sh"):
+                os.chmod(dest_path, os.stat(dest_path).st_mode | 0o111)
+
     def _copy_skill_dir(target: str) -> bool:
-        """Copy entire skill directory (locale-specific SKILL.md + references/)."""
+        """Copy locale SKILL.md plus references/, scripts/, and assets/ when present."""
         try:
             # Clear existing installation. A symlinked skill dir (dotfiles
             # setups) breaks shutil.rmtree — unlink the link itself instead.
@@ -388,32 +433,25 @@ def _install_skill():
                 skill_pkg = Path(__file__).resolve().parent / "skill"
                 skill_md = _read_skill_markdown(skill_pkg)
 
-            # Copy SKILL.md using the selected locale file
+            # Copy SKILL.md using the selected locale file. Locale sources
+            # (SKILL_en.md) stay in the package and are not installed.
             with open(os.path.join(target, "SKILL.md"), "w", encoding="utf-8") as f:
                 f.write(skill_md)
 
-            # Copy references/ directory
-            refs_pkg = skill_pkg.joinpath("references")
-            refs_target = os.path.join(target, "references")
-            os.makedirs(refs_target, exist_ok=True)
-
-            for ref_file in refs_pkg.iterdir():
-                name = ref_file.name if hasattr(ref_file, 'name') else str(ref_file).split('/')[-1]
-                if name.endswith(".md"):
-                    content = ref_file.read_text(encoding="utf-8") if hasattr(ref_file, 'read_text') else ref_file.read_text()
-                    with open(os.path.join(refs_target, name), "w", encoding="utf-8") as f:
-                        f.write(content)
+            for subdir in ("references", "scripts", "assets"):
+                _copy_skill_subdir(skill_pkg.joinpath(subdir), os.path.join(target, subdir))
 
             return True
         except Exception as e:
             print(f"  Warning: Could not install skill: {e}")
             return False
 
-    # Determine skill install path (priority: .agents > openclaw > claude)
+    # Install into every known skill parent that already exists.
     skill_dirs = [
         os.path.expanduser("~/.agents/skills"),      # Generic agents (priority)
         os.path.expanduser("~/.openclaw/skills"),    # OpenClaw
         os.path.expanduser("~/.claude/skills"),      # Claude Code (if exists)
+        os.path.expanduser("~/.cursor/skills"),      # Cursor
     ]
 
     # Insert OPENCLAW_HOME path at the beginning if environment variable is set
@@ -426,8 +464,7 @@ def _install_skill():
         if os.path.isdir(skill_dir):
             target = os.path.join(skill_dir, "agent-reach")
             if _copy_skill_dir(target):
-                platform_name = "Agent" if ".agents" in skill_dir else "OpenClaw" if "openclaw" in skill_dir else "Claude Code"
-                print(f"Skill installed for {platform_name}: {target}")
+                print(f"Skill installed for {_skill_platform_name(skill_dir)}: {target}")
                 installed = True
 
     if not installed:
@@ -438,7 +475,7 @@ def _install_skill():
             print(f"Skill installed: {target}")
         else:
             print("  -- Could not install agent skill (optional)")
-            print("  -- Tip: install OpenClaw, Claude Code, or create ~/.agents/skills/ manually")
+            print("  -- Tip: install OpenClaw, Claude Code, Cursor, or create ~/.agents/skills/ manually")
 
 
 def _uninstall_skill():
@@ -448,6 +485,7 @@ def _uninstall_skill():
     skill_dirs = [
         ("~/.openclaw/skills/agent-reach", "OpenClaw"),
         ("~/.claude/skills/agent-reach", "Claude Code"),
+        ("~/.cursor/skills/agent-reach", "Cursor"),
         ("~/.agents/skills/agent-reach", "Agent"),
     ]
 
@@ -1384,6 +1422,7 @@ def _cmd_uninstall(args):
     skill_dirs = [
         ("~/.openclaw/skills/agent-reach", "OpenClaw"),
         ("~/.claude/skills/agent-reach", "Claude Code"),
+        ("~/.cursor/skills/agent-reach", "Cursor"),
         ("~/.agents/skills/agent-reach", "Agent"),
     ]
 

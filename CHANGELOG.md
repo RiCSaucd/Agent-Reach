@@ -6,6 +6,16 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [Unreleased]
+
+### Improvements / 改进
+
+- Bundled agent skill now follows the official Agent Skills layout: `SKILL.md` plus optional `scripts/` and `references/` (Xiaoyuzhou transcribe helper ships in `skill/scripts/`).
+- `agent-reach skill --install` copies the full skill tree (not only `SKILL.md` + `references/*.md`) and registers `~/.cursor/skills/agent-reach` alongside OpenClaw, Claude Code, and `.agents`.
+- 捆绑 skill 对齐官方目录结构；安装时复制完整 skill 树，并写入 Cursor 的 `~/.cursor/skills/`。
+
+---
+
 ## [1.3.1] - 2026-03-27
 
 ### 🐛 Bug Fixes / 修复
