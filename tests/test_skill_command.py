@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from agent_reach.cli import _install_skill, _uninstall_skill
+from agent_reach.cli import _install_skill, _skill_platform_name, _uninstall_skill
 
 
 class TestSkillCommand(unittest.TestCase):
@@ -19,9 +19,11 @@ class TestSkillCommand(unittest.TestCase):
 
         default_skill = skill_dir.joinpath("SKILL.md").read_text(encoding="utf-8")
         english_skill = skill_dir.joinpath("SKILL_en.md").read_text(encoding="utf-8")
+        script = skill_dir.joinpath("scripts").joinpath("transcribe_xiaoyuzhou.sh")
 
         self.assertTrue(default_skill.strip())
         self.assertTrue(english_skill.strip())
+        self.assertTrue(script.is_file())
 
     def test_install_skill_creates_skill_md(self):
         """_install_skill should create SKILL.md in the first available skill dir."""
@@ -116,9 +118,92 @@ class TestSkillCommand(unittest.TestCase):
             self.assertTrue(content.strip())
             self.assertIn("Xiaoyuzhou Podcast, LinkedIn", content)
             self.assertNotIn("搜推特", content)
+            installed = os.path.join(skill_parent, "agent-reach")
+            self.assertTrue(os.path.exists(os.path.join(installed, "references")))
             self.assertTrue(
-                os.path.exists(os.path.join(skill_parent, "agent-reach", "references"))
+                os.path.isfile(os.path.join(installed, "scripts", "transcribe_xiaoyuzhou.sh"))
             )
+            self.assertFalse(os.path.exists(os.path.join(installed, "SKILL_en.md")))
+            self.assertFalse(os.path.exists(os.path.join(installed, "assets")))
+
+    def test_install_copies_full_skill_tree(self):
+        """Install copies SKILL.md, references/, and scripts/; omits locale sources."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            skill_parent = os.path.join(tmpdir, ".openclaw", "skills")
+            os.makedirs(skill_parent)
+
+            with patch(
+                "agent_reach.cli.os.path.expanduser",
+                side_effect=lambda p: p.replace("~", tmpdir),
+            ):
+                env = os.environ.copy()
+                env.pop("OPENCLAW_HOME", None)
+                with patch.dict(os.environ, env, clear=True):
+                    _install_skill()
+
+            installed = os.path.join(skill_parent, "agent-reach")
+            skill_md = os.path.join(installed, "SKILL.md")
+            script = os.path.join(installed, "scripts", "transcribe_xiaoyuzhou.sh")
+            self.assertTrue(os.path.isfile(skill_md))
+            with open(skill_md, encoding="utf-8") as f:
+                self.assertIn("Agent Reach", f.read())
+            self.assertTrue(os.path.isdir(os.path.join(installed, "references")))
+            self.assertTrue(os.path.isfile(os.path.join(installed, "references", "video.md")))
+            self.assertTrue(os.path.isfile(script))
+            self.assertTrue(os.access(script, os.X_OK))
+            with open(script, encoding="utf-8") as f:
+                self.assertIn("GROQ_API_KEY", f.read())
+            self.assertFalse(os.path.exists(os.path.join(installed, "SKILL_en.md")))
+            self.assertFalse(os.path.exists(os.path.join(installed, "assets")))
+
+    def test_install_uses_cursor_skills_dir(self):
+        """_install_skill should install into ~/.cursor/skills when that parent exists."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            skill_parent = os.path.join(tmpdir, ".cursor", "skills")
+            os.makedirs(skill_parent)
+
+            with patch(
+                "agent_reach.cli.os.path.expanduser",
+                side_effect=lambda p: p.replace("~", tmpdir),
+            ):
+                env = os.environ.copy()
+                env.pop("OPENCLAW_HOME", None)
+                with patch.dict(os.environ, env, clear=True):
+                    _install_skill()
+
+            installed = os.path.join(skill_parent, "agent-reach")
+            self.assertTrue(os.path.isfile(os.path.join(installed, "SKILL.md")))
+            self.assertTrue(
+                os.path.isfile(os.path.join(installed, "scripts", "transcribe_xiaoyuzhou.sh"))
+            )
+
+    def test_uninstall_skill_removes_cursor_dir(self):
+        """_uninstall_skill should remove the Cursor skill directory."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            skill_path = os.path.join(tmpdir, ".cursor", "skills", "agent-reach")
+            os.makedirs(skill_path)
+            with open(os.path.join(skill_path, "SKILL.md"), "w", encoding="utf-8") as f:
+                f.write("test")
+
+            self.assertTrue(os.path.exists(skill_path))
+
+            with patch(
+                "agent_reach.cli.os.path.expanduser",
+                side_effect=lambda p: p.replace("~", tmpdir),
+            ):
+                env = os.environ.copy()
+                env.pop("OPENCLAW_HOME", None)
+                with patch.dict(os.environ, env, clear=True):
+                    _uninstall_skill()
+
+            self.assertFalse(os.path.exists(skill_path))
+
+    def test_skill_platform_name(self):
+        """Skill parent paths map to the correct agent label."""
+        self.assertEqual(_skill_platform_name("/home/u/.agents/skills"), "Agent")
+        self.assertEqual(_skill_platform_name("/home/u/.openclaw/skills"), "OpenClaw")
+        self.assertEqual(_skill_platform_name("/home/u/.cursor/skills"), "Cursor")
+        self.assertEqual(_skill_platform_name("/home/u/.claude/skills"), "Claude Code")
 
 
 if __name__ == "__main__":
