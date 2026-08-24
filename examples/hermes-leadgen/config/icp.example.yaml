@@ -1,0 +1,66 @@
+# Ideal Customer Profile — copy to icp.yaml and edit.
+# Path on VPS (recommended): ~/.hermes/leadgen/icp.yaml
+
+offer:
+  name: "Your product or service"
+  one_liner: "One sentence value prop for the prospect"
+  proof_points:
+    - "Concrete result or social proof #1"
+    - "Concrete result or social proof #2"
+  cta: "Would a 15-minute call next week be useful?"
+  sender_name: "Your Name"
+  sender_title: "Founder"
+  sender_company: "Your Company"
+  # Required for email compliance (CAN-SPAM physical address)
+  physical_address: "123 Main St, City, ST 00000, Country"
+
+icp:
+  industries:
+    - "B2B SaaS"
+    - "Developer tools"
+  company_sizes:
+    - "11-50"
+    - "51-200"
+  roles:
+    - "Founder"
+    - "CEO"
+    - "Head of Engineering"
+  geos:
+    - "United States"
+    - "Canada"
+  keywords:
+    - "hiring engineers"
+    - "raising Series A"
+  disqualifiers:
+    - "agency"
+    - "student"
+    - "recruiter (unless buying)"
+
+channels:
+  # draft_format: email | linkedin_note
+  draft_format: email
+  # send_mode: approval_only | smtp_on_approve
+  # approval_only = Telegram shows draft; you copy/send yourself
+  # smtp_on_approve = after Telegram approve, send via SMTP (requires env)
+  send_mode: approval_only
+  research:
+    - exa
+    - linkedin
+    - twitter
+    - reddit
+    - web
+
+caps:
+  max_drafts_per_day: 20
+  max_sends_per_day: 10
+  max_prospects_per_run: 15
+  min_fit_score: 6 # 1-10; skip below this
+
+tone:
+  style: "short, specific, peer-to-peer"
+  max_words: 120
+  language: en
+  avoid:
+    - "hype"
+    - "fake personalization"
+    - "attachments on first touch"

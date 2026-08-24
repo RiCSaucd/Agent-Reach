@@ -1,0 +1,6 @@
+# Local secrets / runtime — never commit
+.env
+config/.env
+*.db
+__pycache__/
+.venv/
